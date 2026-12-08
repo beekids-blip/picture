@@ -1,0 +1,335 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PDF 轉 JPG 命名打包工具</title>
+<style>
+:root{
+  --bg:#eef1f4; --panel:#ffffff; --ink:#1d2733; --muted:#5f6b78; --line:#d5dbe2;
+  --accent:#0f6b7a; --accent-ink:#ffffff; --soft:#e0eef0; --danger:#b3321f;
+}
+@media (prefers-color-scheme: dark){
+  :root{ --bg:#14181d; --panel:#1d232a; --ink:#e7ecf1; --muted:#9aa6b2; --line:#334048;
+         --accent:#4cc0d1; --accent-ink:#06242a; --soft:#1f3a40; --danger:#ff8a73; }
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);
+  font-family:"Noto Sans TC","PingFang TC","Microsoft JhengHei",system-ui,sans-serif;line-height:1.6}
+main{max-width:1000px;margin:0 auto;padding:28px 18px 60px}
+h1{font-size:1.5rem;margin:0 0 4px}
+.sub{color:var(--muted);margin:0 0 20px}
+section{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:18px;margin-bottom:16px}
+h2{font-size:1.05rem;margin:0 0 12px}
+#drop{border:2px dashed var(--line);border-radius:10px;padding:34px 16px;text-align:center;cursor:pointer;color:var(--muted)}
+#drop.over,#drop:focus-visible{border-color:var(--accent);background:var(--soft);outline:none}
+#drop strong{color:var(--ink);display:block;font-size:1.05rem}
+.row{display:flex;flex-wrap:wrap;gap:12px;align-items:flex-end}
+label{display:flex;flex-direction:column;gap:4px;font-size:.88rem;color:var(--muted)}
+input[type=text],input[type=number],select{font:inherit;color:var(--ink);background:var(--bg);
+  border:1px solid var(--line);border-radius:6px;padding:7px 9px;min-width:0}
+input:focus-visible,select:focus-visible,button:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+button{font:inherit;cursor:pointer;border-radius:6px;border:1px solid var(--line);
+  background:var(--panel);color:var(--ink);padding:8px 14px}
+button.primary{background:var(--accent);color:var(--accent-ink);border-color:var(--accent);font-weight:600}
+button:disabled{opacity:.5;cursor:not-allowed}
+.bar{height:6px;background:var(--line);border-radius:3px;overflow:hidden;margin-top:12px}
+.bar i{display:block;height:100%;width:0;background:var(--accent);transition:width .15s}
+#status{margin:8px 0 0;color:var(--muted);font-size:.9rem;min-height:1.4em}
+#status.err{color:var(--danger)}
+#list{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:14px;margin-top:14px}
+.card{border:1px solid var(--line);border-radius:8px;padding:10px;background:var(--bg);display:flex;flex-direction:column;gap:8px}
+.card.off{opacity:.45}
+.thumb{height:320px;display:flex;align-items:center;justify-content:center;background:#fff;border-radius:4px;overflow:hidden;cursor:zoom-in;border:0;padding:0;width:100%}
+.thumb img{max-width:100%;max-height:100%;object-fit:contain}
+.meta{display:flex;justify-content:space-between;align-items:center;font-size:.82rem;color:var(--muted)}
+.meta label{flex-direction:row;align-items:center;gap:6px;color:var(--ink)}
+.name{display:flex;align-items:center;gap:4px}
+.name input{flex:1;width:100%}
+.name span{color:var(--muted);font-size:.85rem}
+.name input.dup{border-color:var(--danger)}
+#lb{position:fixed;inset:0;background:rgba(10,14,18,.92);z-index:50;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:16px}
+#lb img{max-width:100%;max-height:calc(100% - 60px);background:#fff;object-fit:contain}
+#lb .cap{color:#e7ecf1;margin-top:10px;display:flex;gap:10px;align-items:center}
+#lb button{background:#2a333c;color:#e7ecf1;border-color:#46525c}
+.hint{font-size:.82rem;color:var(--muted);margin:10px 0 0}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<main>
+  <h1>PDF 轉 JPG 命名打包工具</h1>
+  <p class="sub">所有轉換都在你的瀏覽器內完成，檔案不會上傳到任何伺服器。</p>
+
+  <section>
+    <h2>1. 選擇 PDF</h2>
+    <div id="drop" tabindex="0" role="button" aria-label="選擇或拖曳 PDF">
+      <strong>點擊選擇，或把 PDF 拖到這裡</strong>
+      <span id="fileInfo">尚未選擇檔案</span>
+    </div>
+    <input id="file" type="file" accept="application/pdf" hidden>
+    <div class="row" style="margin-top:14px">
+      <label>解析度
+        <select id="scale">
+          <option value="1">1x（約 72 DPI，檔案小）</option>
+          <option value="1.5">1.5x</option>
+          <option value="2" selected>2x（約 144 DPI）</option>
+          <option value="3">3x（約 216 DPI）</option>
+          <option value="4">4x（約 288 DPI，較吃記憶體）</option>
+        </select>
+      </label>
+      <label>JPG 品質（0.1–1）
+        <input id="quality" type="number" min="0.1" max="1" step="0.05" value="0.9">
+      </label>
+      <button id="convert" class="primary" disabled>開始轉換</button>
+    </div>
+    <div class="bar" hidden id="barWrap"><i id="bar"></i></div>
+    <p id="status" role="status"></p>
+  </section>
+
+  <section id="namingSec" hidden>
+    <h2>2. 設定檔名</h2>
+    <div class="row">
+      <label>起始編號
+        <input id="start" type="text" inputmode="numeric" value="1" style="width:110px">
+      </label>
+      <button id="applyAll">依序套用到已勾選頁面</button>
+    </div>
+    <p class="hint">在每張圖下方的欄位輸入數字，離開欄位或按 Enter 時會自動補成四位數（輸入 23 → 0023）；若留空則預設以頁碼命名。點圖片可放大檢視，放大後可用 ← → 切換、Esc 關閉。</p>
+    <div class="row" style="margin-top:10px">
+      <button id="selAll">全選</button>
+      <button id="selNone">全不選</button>
+    </div>
+    <div id="list"></div>
+  </section>
+
+  <section id="exportSec" hidden>
+    <h2>3. 輸出壓縮檔</h2>
+    <div class="row">
+      <label>ZIP 檔名
+        <input id="zipName" type="text" value="images" style="width:220px">
+      </label>
+      <button id="download" class="primary">下載 ZIP</button>
+    </div>
+    <p id="zipStatus" class="hint" role="status"></p>
+  </section>
+</main>
+
+<div id="lb" hidden role="dialog" aria-modal="true" aria-label="圖片預覽">
+  <img id="lbImg" alt="">
+  <div class="cap"><button id="lbPrev" aria-label="上一張">←</button><span id="lbCap"></span><button id="lbNext" aria-label="下一張">→</button><button id="lbClose">關閉</button></div>
+</div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<script>
+(function(){
+  var $ = function(id){ return document.getElementById(id); };
+  var pdfjs = window.pdfjsLib;
+  if (pdfjs) pdfjs.GlobalWorkerOptions.workerSrc = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
+
+  var currentFile = null, pages = [], urls = [];
+
+  function setStatus(msg, err){ var s=$("status"); s.textContent = msg||""; s.className = err ? "err" : ""; }
+  function sanitize(n){ return n.replace(/[\\\/:*?"<>|\u0000-\u001f]/g, "_").replace(/^\.+/, "").trim(); }
+  function baseName(f){ return f.name.replace(/\.pdf$/i, ""); }
+
+  function pickFile(f){
+    if (!f) return;
+    if (f.type !== "application/pdf" && !/\.pdf$/i.test(f.name)) { setStatus("請選擇 PDF 檔案。", true); return; }
+    currentFile = f;
+    $("fileInfo").textContent = f.name + "（" + (f.size/1048576).toFixed(2) + " MB）";
+    $("convert").disabled = false;
+    $("zipName").value = sanitize(baseName(f)) || "images";
+    setStatus("");
+  }
+
+  var drop = $("drop");
+  drop.addEventListener("click", function(){ $("file").click(); });
+  drop.addEventListener("keydown", function(e){ if (e.key==="Enter"||e.key===" "){ e.preventDefault(); $("file").click(); }});
+  $("file").addEventListener("change", function(e){ pickFile(e.target.files[0]); });
+  ["dragenter","dragover"].forEach(function(t){ drop.addEventListener(t, function(e){ e.preventDefault(); drop.classList.add("over"); }); });
+  ["dragleave","drop"].forEach(function(t){ drop.addEventListener(t, function(e){ e.preventDefault(); drop.classList.remove("over"); }); });
+  drop.addEventListener("drop", function(e){ pickFile(e.dataTransfer.files[0]); });
+
+  function resetResults(){
+    urls.forEach(function(u){ URL.revokeObjectURL(u); });
+    urls = []; pages = [];
+    $("list").innerHTML = "";
+    $("namingSec").hidden = true; $("exportSec").hidden = true;
+  }
+
+  function blobToDataURL(blob){
+    return new Promise(function(res, rej){
+      var r = new FileReader();
+      r.onload = function(){ res(r.result); };
+      r.onerror = function(){ rej(r.error); };
+      r.readAsDataURL(blob);
+    });
+  }
+
+  function toBlob(canvas, q){
+    return new Promise(function(res){ canvas.toBlob(res, "image/jpeg", q); });
+  }
+
+  $("convert").addEventListener("click", async function(){
+    if (!currentFile) return;
+    if (!pdfjs) { setStatus("PDF 函式庫載入失敗，請檢查網路連線後重新整理。", true); return; }
+    var btn = $("convert"); btn.disabled = true;
+    resetResults();
+    var scale = parseFloat($("scale").value) || 2;
+    var q = Math.min(1, Math.max(0.1, parseFloat($("quality").value) || 0.9));
+    var barWrap = $("barWrap"), bar = $("bar");
+    barWrap.hidden = false; bar.style.width = "0";
+    try{
+      var buf = await currentFile.arrayBuffer();
+      var pdf = await pdfjs.getDocument({data: buf}).promise;
+      for (var i = 1; i <= pdf.numPages; i++){
+        setStatus("轉換中：第 " + i + " / " + pdf.numPages + " 頁");
+        var page = await pdf.getPage(i);
+        var vp = page.getViewport({scale: scale});
+        var canvas = document.createElement("canvas");
+        canvas.width = Math.floor(vp.width); canvas.height = Math.floor(vp.height);
+        var ctx = canvas.getContext("2d");
+        ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, canvas.width, canvas.height);
+        await page.render({canvasContext: ctx, viewport: vp}).promise;
+        var blob = await toBlob(canvas, q);
+        canvas.width = canvas.height = 0;
+        var url = await blobToDataURL(blob);
+        pages.push({blob: blob, url: url, on: true, name: ""});
+        page.cleanup();
+        bar.style.width = (i / pdf.numPages * 100) + "%";
+      }
+      setStatus("完成，共 " + pdf.numPages + " 頁。請在下方設定檔名。");
+      $("namingSec").hidden = false; $("exportSec").hidden = false;
+      render();
+    }catch(err){
+      console.error(err);
+      setStatus("轉換失敗：" + (err && err.message ? err.message : err) + "。檔案可能已加密或損毀。", true);
+    }finally{
+      btn.disabled = false;
+    }
+  });
+
+  function pad4(v){
+    var d = String(v).replace(/\D/g, "").replace(/^0+(?=\d)/, "");
+    return d ? d.padStart(4, "0") : "";
+  }
+
+  function applyNames(all){
+    var start = parseInt($("start").value.replace(/\D/g, ""), 10); if (isNaN(start)) start = 1;
+    $("start").value = pad4(start);
+    var n = start;
+    pages.forEach(function(p){
+      if (!all && !p.on) return;
+      p.name = pad4(n); n++;
+    });
+  }
+
+  function render(){
+    var list = $("list"); list.innerHTML = "";
+    pages.forEach(function(p, i){
+      var card = document.createElement("div");
+      card.className = "card" + (p.on ? "" : " off");
+
+      var th = document.createElement("button"); th.type = "button"; th.className = "thumb"; th.setAttribute("aria-label","放大第 "+(i+1)+" 頁"); th.addEventListener("click", function(){ openLb(i); });
+      var img = document.createElement("img"); img.src = p.url; img.alt = "第 " + (i+1) + " 頁"; img.loading = "lazy";
+      th.appendChild(img);
+
+      var meta = document.createElement("div"); meta.className = "meta";
+      var lab = document.createElement("label");
+      var cb = document.createElement("input"); cb.type = "checkbox"; cb.checked = p.on;
+      cb.addEventListener("change", function(){ p.on = cb.checked; card.classList.toggle("off", !p.on); checkDup(); });
+      lab.appendChild(cb); lab.appendChild(document.createTextNode("第 " + (i+1) + " 頁"));
+      var sz = document.createElement("span"); sz.textContent = (p.blob.size/1024).toFixed(0) + " KB";
+      meta.appendChild(lab); meta.appendChild(sz);
+
+      var nm = document.createElement("div"); nm.className = "name";
+      var inp = document.createElement("input"); inp.type = "text"; inp.inputMode = "numeric"; inp.placeholder = "輸入數字"; inp.value = p.name;
+      inp.setAttribute("aria-label", "第 " + (i+1) + " 頁檔名");
+      inp.addEventListener("input", function(){ inp.value = inp.value.replace(/\D/g, ""); p.name = inp.value; checkDup(); });
+      var commit = function(){ inp.value = pad4(inp.value); p.name = inp.value; checkDup(); };
+      inp.addEventListener("blur", commit);
+      inp.addEventListener("keydown", function(e){ if (e.key === "Enter"){ commit(); var nx = pages[i+1] && pages[i+1].input; if (nx) nx.focus(); } });
+      var ext = document.createElement("span"); ext.textContent = ".jpg";
+      nm.appendChild(inp); nm.appendChild(ext);
+      p.input = inp;
+
+      card.appendChild(th); card.appendChild(meta); card.appendChild(nm);
+      list.appendChild(card);
+    });
+    checkDup();
+  }
+
+  function finalName(p, i){
+    return pad4(p.name) || String(i+1).padStart(4, "0");
+  }
+
+  function checkDup(){
+    var seen = {}, dup = false;
+    pages.forEach(function(p, i){
+      if (!p.input) return;
+      var k = finalName(p, i).toLowerCase();
+      var isDup = p.on && seen[k];
+      if (p.on) seen[k] = true;
+      p.input.classList.toggle("dup", !!isDup);
+      if (isDup) dup = true;
+    });
+    $("zipStatus").textContent = dup ? "有重複檔名（紅框），下載時會自動在後面加上 _2、_3。" : "";
+  }
+
+  var lbIdx = 0;
+  function showLb(){
+    var p = pages[lbIdx];
+    $("lbImg").src = p.url;
+    $("lbCap").textContent = "第 " + (lbIdx+1) + " / " + pages.length + " 頁";
+  }
+  function openLb(i){ lbIdx = i; showLb(); $("lb").hidden = false; $("lbClose").focus(); }
+  function closeLb(){ $("lb").hidden = true; }
+  function stepLb(d){ lbIdx = (lbIdx + d + pages.length) % pages.length; showLb(); }
+  $("lbClose").addEventListener("click", closeLb);
+  $("lbPrev").addEventListener("click", function(){ stepLb(-1); });
+  $("lbNext").addEventListener("click", function(){ stepLb(1); });
+  $("lb").addEventListener("click", function(e){ if (e.target === $("lb")) closeLb(); });
+  document.addEventListener("keydown", function(e){
+    if ($("lb").hidden) return;
+    if (e.key === "Escape") closeLb();
+    else if (e.key === "ArrowLeft") stepLb(-1);
+    else if (e.key === "ArrowRight") stepLb(1);
+  });
+
+  $("applyAll").addEventListener("click", function(){ applyNames(false); render(); });
+  $("start").addEventListener("blur", function(){ $("start").value = pad4($("start").value) || "0001"; });
+  $("selAll").addEventListener("click", function(){ pages.forEach(function(p){ p.on = true; }); render(); });
+  $("selNone").addEventListener("click", function(){ pages.forEach(function(p){ p.on = false; }); render(); });
+
+  $("download").addEventListener("click", async function(){
+    var chosen = pages.map(function(p, i){ return {p:p, i:i}; }).filter(function(x){ return x.p.on; });
+    var zs = $("zipStatus");
+    if (!chosen.length){ zs.textContent = "請至少勾選一頁。"; return; }
+    if (!window.JSZip){ zs.textContent = "JSZip 載入失敗，請檢查網路連線後重新整理。"; return; }
+    var btn = $("download"); btn.disabled = true;
+    try{
+      var zip = new JSZip(), used = {};
+      chosen.forEach(function(x){
+        var base = finalName(x.p, x.i), name = base, c = 2;
+        while (used[name.toLowerCase()]) { name = base + "_" + c++; }
+        used[name.toLowerCase()] = true;
+        zip.file(name + ".jpg", x.p.blob);
+      });
+      var out = await zip.generateAsync({type:"blob"}, function(m){ zs.textContent = "打包中… " + m.percent.toFixed(0) + "%"; });
+      var a = document.createElement("a");
+      a.href = URL.createObjectURL(out);
+      a.download = (sanitize($("zipName").value) || "images") + ".zip";
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(function(){ URL.revokeObjectURL(a.href); }, 5000);
+      zs.textContent = "已輸出 " + chosen.length + " 張圖片。";
+    }catch(err){
+      console.error(err); zs.textContent = "打包失敗：" + err.message;
+    }finally{
+      btn.disabled = false;
+    }
+  });
+})();
+</script>
+</body>
+</html>
