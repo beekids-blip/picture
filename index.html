@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>PDF 轉 JPG 命名打包工具</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>📷</text></svg>">
 <style>
 :root{
   --bg:#eef1f4; --panel:#ffffff; --ink:#1d2733; --muted:#5f6b78; --line:#d5dbe2;
@@ -215,15 +216,10 @@ button:disabled{opacity:.5;cursor:not-allowed}
     return d ? d.padStart(4, "0") : "";
   }
 
-  function applyNames(all){
-    var start = parseInt($("start").value.replace(/\D/g, ""), 10); if (isNaN(start)) start = 1;
-    $("start").value = pad4(start);
-    var n = start;
-    pages.forEach(function(p){
-      if (!all && !p.on) return;
-      p.name = pad4(n); n++;
-    });
-  }
+ setStatus("完成，共 " + pdf.numPages + " 頁。請在下方設定檔名。");
+      $("namingSec").hidden = false; $("exportSec").hidden = false;
+      applyNames(true); // ◀ 把這一行刪掉即可
+      render();
 
   function render(){
     var list = $("list"); list.innerHTML = "";
