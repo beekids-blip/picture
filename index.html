@@ -172,6 +172,24 @@ button:disabled{opacity:.5;cursor:not-allowed}
     return new Promise(function(res){ canvas.toBlob(res, "image/jpeg", q); });
   }
 
+  function pad4(v){
+    var d = String(v).replace(/\D/g, "").replace(/^0+(?=\d)/, "");
+    return d ? d.padStart(4, "0") : "";
+  }
+
+  function applyNames(clearUnchecked){
+    var startNum = parseInt(pad4($("start").value) || "0001", 10);
+    if (isNaN(startNum) || startNum < 0) startNum = 1;
+    var cur = startNum;
+    pages.forEach(function(p){
+      if (p.on) {
+        p.name = pad4(cur++);
+      } else if (clearUnchecked) {
+        p.name = "";
+      }
+    });
+  }
+
   $("convert").addEventListener("click", async function(){
     if (!currentFile) return;
     if (!pdfjs) { setStatus("PDF 函式庫載入失敗，請檢查網路連線後重新整理。", true); return; }
@@ -200,7 +218,7 @@ button:disabled{opacity:.5;cursor:not-allowed}
         page.cleanup();
         bar.style.width = (i / pdf.numPages * 100) + "%";
       }
-      setStatus("完成，共 " + pdf.numPages + " 頁。請在下方設定檔名。");
+      setStatus("完成，共 " + pages.length + " 頁。請在下方設定檔名。");
       $("namingSec").hidden = false; $("exportSec").hidden = false;
       render();
     }catch(err){
@@ -210,16 +228,6 @@ button:disabled{opacity:.5;cursor:not-allowed}
       btn.disabled = false;
     }
   });
-
-  function pad4(v){
-    var d = String(v).replace(/\D/g, "").replace(/^0+(?=\d)/, "");
-    return d ? d.padStart(4, "0") : "";
-  }
-
- setStatus("完成，共 " + pdf.numPages + " 頁。請在下方設定檔名。");
-      $("namingSec").hidden = false; $("exportSec").hidden = false;
-      applyNames(true); // ◀ 把這一行刪掉即可
-      render();
 
   function render(){
     var list = $("list"); list.innerHTML = "";
